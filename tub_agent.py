@@ -279,7 +279,7 @@ def add_sections(prs, section_map):
 # 7. 메인 처리
 # ═══════════════════════════════════════════════════════════════
 
-def process(pptx_path, excel_path, sheet_name=None, output_path=None):
+def process(pptx_path, excel_path, sheet_name=None, output_path=None, dry_run=False):
     if output_path is None:
         base, ext = os.path.splitext(pptx_path)
         output_path = base + '_sectioned' + ext
@@ -298,6 +298,7 @@ def process(pptx_path, excel_path, sheet_name=None, output_path=None):
     keep_map     = {}   # {original_index: section}
     delete_idx   = set()
     agenda_found = False
+    matched      = set()   # 슬라이드와 매칭된 Excel 항목(normalized title)
 
     print(f"{'슬라이드':>5}  {'섹션':^10}  제목")
     print('─' * 90)
@@ -305,6 +306,9 @@ def process(pptx_path, excel_path, sheet_name=None, output_path=None):
     for i, slide in enumerate(prs.slides):
         title   = _get_title(slide)
         section, _ = classify_slide(title, selected, cat_areas)
+
+        if _normalize(title) in selected:
+            matched.add(_normalize(title))
 
         # Agenda 이후의 Opening 슬라이드는 그냥 삭제
         # (표지~Agenda 까지만 Opening으로 취급)
@@ -324,6 +328,20 @@ def process(pptx_path, excel_path, sheet_name=None, output_path=None):
     print('─' * 90)
     print(f"유지 {len(keep_map)}장 / 삭제 {len(delete_idx)}장\n")
 
+    # ── 매칭 실패 리포트 (데이터 손실 경고) ──
+    unmatched = [selected[n] for n in selected if n not in matched]
+    if unmatched:
+        print(f"⚠ 매칭 실패 {len(unmatched)}건 — Excel에서 선정됐지만 슬라이드를 찾지 못함:")
+        for item in unmatched:
+            print(f"    [{item['area']}] {item['title']}  (카테고리: {item['category'] or '-'})")
+        print("  → Excel 제목과 슬라이드 제목이 일치하는지 확인 후 다시 실행하세요.\n")
+    else:
+        print("✓ 선정 항목 전체가 슬라이드와 매칭되었습니다.\n")
+
+    if dry_run:
+        print("[dry-run] 파일을 저장하지 않았습니다.")
+        return
+
     # ── 삭제 ──
     delete_slides(prs, delete_idx)
 
@@ -335,7 +353,11 @@ def process(pptx_path, excel_path, sheet_name=None, output_path=None):
     for orig in kept_sorted:
         sec   = keep_map[orig]
         new_i = new_idx_map[orig]
-        bucket_key = sec if sec in buckets else 'MH'
+        if sec in buckets:
+            bucket_key = sec
+        else:
+            bucket_key = 'MH'
+            print(f"⚠ 알 수 없는 area '{sec}' → MH 섹션으로 배치")
         buckets[bucket_key].append(new_i)
 
     final_order = []
@@ -382,6 +404,8 @@ if __name__ == '__main__':
     )
     parser.add_argument('--sheet', default=None, help='Excel 시트명 (기본: 최근 _result 시트 자동)')
     parser.add_argument('--output', default=None, help='출력 파일 경로 (기본: 원본명_sectioned.pptx)')
+    parser.add_argument('--dry-run', action='store_true',
+                        help='분류 결과만 출력하고 파일을 저장하지 않음')
     args = parser.parse_args()
 
     if not os.path.exists(args.pptx):
@@ -408,4 +432,5 @@ if __name__ == '__main__':
         excel_path  = excel_path,
         sheet_name  = args.sheet,
         output_path = args.output,
+        dry_run     = args.dry_run,
     )
