@@ -48,6 +48,19 @@ python tub_agent.py "2026_04 - Azure-TUB - 복사본.pptx" \
 python tub_agent.py input.pptx --output result.pptx
 ```
 
+### 미리보기 (dry-run)
+
+슬라이드 삭제는 되돌릴 수 없고 제목 매칭은 exact match이므로, 먼저 dry-run으로
+분류 결과와 매칭 실패 항목을 확인하는 것을 권장합니다.
+
+```bash
+python tub_agent.py input.pptx --dry-run
+```
+
+출력의 `⚠ 매칭 실패` 목록은 **Excel에서 선정됐지만 PPTX에서 해당 슬라이드를
+찾지 못한 항목**입니다. 항목이 있으면 제목 불일치로 내용이 누락되므로,
+Excel 또는 슬라이드 제목을 맞춘 뒤 다시 실행하세요.
+
 ## 출력
 
 - `*_sectioned.pptx` — 비선정 삭제 + Area별 Section 정렬 완료된 PPTX
